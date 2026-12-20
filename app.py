@@ -302,6 +302,7 @@
 
 
 import csv
+import html
 import re
 import docx
 import altair as alt
@@ -316,23 +317,45 @@ MODEL = "gemini-3.5-flash-lite"
 st.set_page_config(page_title="Performance Review Assistant", page_icon="🏦",
                    layout="wide")
 st.markdown("""<style>
-.stApp {background:#f3f6f9; color:#10243f}
-.banner {background:#10243f; color:#fff; border-radius:20px; padding:26px 32px;
-  display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px;
-  margin-bottom:14px}
+.stApp {background:linear-gradient(180deg,#f1ecfb 0%,#eef6f3 100%); color:#1b1340}
+.banner {background:linear-gradient(120deg,#2e1065 0%,#6d28d9 45%,#0f9d6e 100%);
+  color:#fff; border-radius:24px; padding:28px 34px; display:flex;
+  justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;
+  margin-bottom:18px; box-shadow:0 10px 28px rgba(76,29,149,.28)}
 .banner h2 {color:#fff; margin:0; padding:0}
-.tag {background:#e0f3f0; color:#0d766e; border-radius:20px; padding:6px 14px;
-  font-weight:700; height:fit-content}
-[data-testid="stMetric"] {background:#fff; border:1px solid #e1e8ef;
-  border-radius:14px; padding:14px}
-.stButton button {border-radius:22px; border:1px solid #cfdbe6;
-  background:#fff; color:#10243f; width:100%}
-.stButton button:hover {border-color:#0d766e; color:#0d766e}
-[data-testid="stChatMessage"] {background:#fff; border-radius:16px}
+.banner .sub {color:#e4dcff; margin-top:4px}
+.pill {display:inline-block; background:rgba(255,255,255,.18); color:#fff;
+  border-radius:20px; padding:6px 14px; font-weight:600; font-size:.85rem;
+  margin-left:8px}
+[data-testid="stMetric"] {background:#fff; border-radius:18px; padding:16px 18px;
+  border-left:6px solid #7c3aed; box-shadow:0 4px 14px rgba(76,29,149,.10)}
+[data-testid="stMetricValue"] {color:#4c1d95}
+[class*="st-key-card_"] {background:#fff !important; border-radius:20px;
+  border:1px solid #e6defa; box-shadow:0 4px 16px rgba(76,29,149,.10);
+  overflow:hidden}
+[data-testid="stVegaLiteChart"], .stVegaLiteChart {max-width:100%; overflow:hidden}
+.stButton button {border-radius:22px; border:1px solid #d9ccf7; background:#fff;
+  color:#4c1d95; width:100%; font-weight:600}
+.stButton button:hover {border-color:#0f9d6e; color:#0f9d6e; background:#f3fbf8}
+[data-testid="stChatMessage"] {background:#faf8ff; border-radius:16px}
+.tablewrap {max-height:60vh; overflow:auto; border-radius:16px;
+  border:1px solid #e6defa}
+table.pretty {border-collapse:separate; border-spacing:0; width:100%;
+  font-size:.86rem}
+table.pretty th {position:sticky; top:0; z-index:1; color:#fff; text-align:left;
+  padding:10px 12px; white-space:nowrap;
+  background:linear-gradient(120deg,#4c1d95,#0f9d6e)}
+table.pretty td {padding:9px 12px; border-bottom:1px solid #f0ebfb;
+  color:#1b1340; vertical-align:top}
+table.pretty tr:nth-child(even) td {background:#faf8ff}
+table.pretty tr:hover td {background:#ece4ff}
+table.pretty .c {max-width:240px; line-height:1.4; max-height:2.9em; overflow:hidden;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical}
 </style>
 <div class="banner"><div><h2>🏦 Performance Review Assistant</h2>
-Aarohan Commercial Bank Ltd. · HR Analytics Capstone · Group 05</div>
-<div class="tag">Working prototype · FY2025-26</div></div>""",
+<div class="sub">Aarohan Commercial Bank Ltd. · HR Analytics Capstone · Group 05</div></div>
+<div><span class="pill">Human-in-the-Loop</span>
+<span class="pill">Working prototype · FY2025-26</span></div></div>""",
             unsafe_allow_html=True)
 
 
@@ -424,6 +447,21 @@ def live_tables(emp):
 
 depts, bands = live_tables(emp)
 
+PALETTE = ["#6D28D9", "#0EA5E9", "#10B981", "#F59E0B", "#EF4444",
+           "#EC4899", "#14B8A6", "#8B5CF6"]
+
+
+def style(chart, height=300):
+    """Keep every chart inside its rounded card."""
+    return (chart.properties(height=height, autosize=alt.AutoSizeParams(
+        type="fit", contains="padding"))
+        .configure_view(strokeWidth=0)
+        .configure_legend(orient="bottom", labelLimit=260, titleLimit=200,
+                          columns=3, symbolType="circle")
+        .configure_axis(labelLimit=150, gridColor="#efeafb")
+        .configure_axisX(labelAngle=-40, labelOverlap=False))
+
+
 # ---- Dashboard filters (dropdowns under the banner) ----
 BAND = "Achievement Band (discussion aid only)"
 st.markdown("#### HR analytics dashboard")
@@ -460,11 +498,18 @@ else:
         for col, (label, value) in zip(st.columns(4), half):
             col.metric(label, value)
 
-    NAVY, TEAL = "#10243F", "#0D766E"
     tab1, tab2, tab3 = st.tabs(["Performance", "Evidence", "Review progress"])
 
-    def show_chart(chart):
-        st.altair_chart(chart.configure_view(strokeWidth=0), width="stretch")
+    def card(col, title, chart):
+        with col:
+            with st.container(border=True, key="card_" + re.sub(r"\W", "", title)[:40]):
+                st.markdown(f"**{title}**")
+                st.altair_chart(style(chart, 300), width="stretch")
+
+    dnames = sorted(emp["Department"].unique())
+    dcolor = alt.Color("Department:N", legend=None, scale=alt.Scale(
+        domain=dnames, range=PALETTE))
+    rounded = dict(cornerRadiusTopLeft=7, cornerRadiusTopRight=7)
 
     with tab1:
         a, b = st.columns(2)
@@ -472,65 +517,78 @@ else:
             "Weighted KPI Achievement (%)"].mean()
         dept_avg["Weighted KPI Achievement (%)"] = r1(
             dept_avg["Weighted KPI Achievement (%)"])
-        a.markdown("**Average weighted KPI achievement by department**")
-        with a:
-            show_chart(alt.Chart(dept_avg).mark_bar(color=TEAL).encode(
-                x=alt.X("Department:N", sort="-y", title=None),
-                y=alt.Y("Weighted KPI Achievement (%):Q", title="% of target"),
-                tooltip=["Department", "Weighted KPI Achievement (%)"]).properties(height=300))
+        lo = float(np.floor(dept_avg["Weighted KPI Achievement (%)"].min() - 5))
+        bars = alt.Chart(dept_avg).mark_bar(**rounded).encode(
+            x=alt.X("Department:N", sort="-y", title=None),
+            y=alt.Y("Weighted KPI Achievement (%):Q", title="% of target",
+                    scale=alt.Scale(domain=[min(lo, 95), 110])),
+            y2=alt.Y2(datum=min(lo, 95)), color=dcolor, tooltip=["Department", "Weighted KPI Achievement (%)"])
+        labels = bars.mark_text(dy=-8, fontWeight="bold").encode(
+            text="Weighted KPI Achievement (%):Q", color=alt.value("#1b1340"))
+        line = alt.Chart(pd.DataFrame({"y": [100]})).mark_rule(
+            strokeDash=[5, 4], color="#EF4444").encode(y="y:Q")
+        card(a, "Average weighted KPI achievement by department (red line = 100% target)",
+             bars + labels + line)
+
         order = ["Below target - discuss", "Near target", "On target",
                  "Above stretch"]
         band_n = view[BAND].value_counts().reindex(order, fill_value=0)
         band_n = band_n.rename_axis("Band").reset_index(name="Employees")
-        b.markdown("**Achievement bands (discussion aid, not ratings)**")
-        with b:
-            show_chart(alt.Chart(band_n).mark_bar().encode(
-                x=alt.X("Band:N", sort=order, title=None),
-                y=alt.Y("Employees:Q"),
-                color=alt.Color("Band:N", sort=order, legend=None, scale=alt.Scale(
-                    domain=order, range=["#C0392B", "#E0A526", TEAL, NAVY])),
-                tooltip=["Band", "Employees"]).properties(height=300))
+        bb = alt.Chart(band_n).mark_bar(**rounded).encode(
+            x=alt.X("Band:N", sort=order, title=None),
+            y="Employees:Q",
+            color=alt.Color("Band:N", sort=order, legend=None, scale=alt.Scale(
+                domain=order, range=["#EF4444", "#F59E0B", "#10B981", "#6D28D9"])),
+            tooltip=["Band", "Employees"])
+        card(b, "Achievement bands (discussion aid, not ratings)",
+             bb + bb.mark_text(dy=-8, fontWeight="bold").encode(
+                 text="Employees:Q", color=alt.value("#1b1340")))
+
         c, d = st.columns(2)
         weak = view_kpi.groupby("KPI", as_index=False)["Achievement (%)"].mean(
             ).round(1).nsmallest(8, "Achievement (%)")
-        c.markdown("**Weakest KPIs (average achievement)**")
-        with c:
-            show_chart(alt.Chart(weak).mark_bar(color="#E0A526").encode(
-                y=alt.Y("KPI:N", sort="x", title=None,
-                        axis=alt.Axis(labelLimit=260)),
-                x=alt.X("Achievement (%):Q", title="% of target"),
-                tooltip=["KPI", "Achievement (%)"]).properties(height=300))
-        d.markdown("**Goal completion vs KPI achievement (each dot is an employee)**")
-        with d:
-            show_chart(alt.Chart(view).mark_circle(size=70, opacity=0.8).encode(
-                x=alt.X("Goal Completion (%):Q", scale=alt.Scale(zero=False)),
-                y=alt.Y("Weighted KPI Achievement (%):Q",
-                        scale=alt.Scale(zero=False)),
-                color=alt.Color("Department:N"),
-                tooltip=["Employee Name", "Department", "Goal Completion (%)",
-                         "Weighted KPI Achievement (%)"]).properties(height=300))
+        card(c, "Weakest KPIs (average achievement)",
+             alt.Chart(weak).mark_bar(cornerRadiusTopRight=7,
+                                      cornerRadiusBottomRight=7).encode(
+                 y=alt.Y("KPI:N", sort="x", title=None,
+                         axis=alt.Axis(labelLimit=170)),
+                 x=alt.X("Achievement (%):Q", title="% of target"),
+                 color=alt.Color("Achievement (%):Q", legend=None,
+                                 scale=alt.Scale(range=["#EF4444", "#F59E0B"])),
+                 tooltip=["KPI", "Achievement (%)"]))
+        card(d, "Goal completion vs KPI achievement (each dot is an employee)",
+             alt.Chart(view).mark_circle(size=80, opacity=0.85).encode(
+                 x=alt.X("Goal Completion (%):Q", scale=alt.Scale(zero=False)),
+                 y=alt.Y("Weighted KPI Achievement (%):Q",
+                         scale=alt.Scale(zero=False)),
+                 color=alt.Color("Department:N", scale=alt.Scale(
+                     domain=dnames, range=PALETTE)),
+                 tooltip=["Employee Name", "Department", "Goal Completion (%)",
+                          "Weighted KPI Achievement (%)"]))
 
     with tab2:
         a, b = st.columns(2)
         ev = view_kpi.groupby(["Department", "Validation Status"]).size(
             ).reset_index(name="Records")
-        a.markdown("**KPI evidence status by department**")
         sts = ["Verified", "Needs review", "Missing"]
-        with a:
-            show_chart(alt.Chart(ev).mark_bar().encode(
-                x=alt.X("Department:N", title=None),
-                y=alt.Y("Records:Q"),
-                color=alt.Color("Validation Status:N", sort=sts, scale=alt.Scale(
-                    domain=sts, range=[TEAL, "#E0A526", "#C0392B"])),
-                tooltip=["Department", "Validation Status", "Records"]).properties(height=320))
+        card(a, "KPI evidence status by department",
+             alt.Chart(ev).mark_bar(**rounded).encode(
+                 x=alt.X("Department:N", title=None), y="Records:Q",
+                 color=alt.Color("Validation Status:N", sort=sts,
+                                 scale=alt.Scale(domain=sts, range=[
+                                     "#10B981", "#F59E0B", "#EF4444"])),
+                 tooltip=["Department", "Validation Status", "Records"]))
         src = view_kpi["Evidence Source"].value_counts().head(8).rename_axis(
             "Source").reset_index(name="Records")
-        b.markdown("**Most used evidence sources**")
-        with b:
-            show_chart(alt.Chart(src).mark_bar(color=NAVY).encode(
-                y=alt.Y("Source:N", sort="-x", title=None,
-                        axis=alt.Axis(labelLimit=260)),
-                x="Records:Q", tooltip=["Source", "Records"]).properties(height=320))
+        card(b, "Most used evidence sources",
+             alt.Chart(src).mark_bar(cornerRadiusTopRight=7,
+                                     cornerRadiusBottomRight=7).encode(
+                 y=alt.Y("Source:N", sort="-x", title=None,
+                         axis=alt.Axis(labelLimit=170)),
+                 x="Records:Q",
+                 color=alt.Color("Source:N", legend=None,
+                                 scale=alt.Scale(range=PALETTE)),
+                 tooltip=["Source", "Records"]))
 
     with tab3:
         flags = {"Self-assessment": "Self-Assessment Submitted",
@@ -541,19 +599,114 @@ else:
             "Review Discussion Status"].apply(lambda x: (x == "Completed").mean() * 100)
         prog = prog.round(1).reset_index().melt(
             "Department", var_name="Step", value_name="% complete")
-        st.markdown("**Review completion by department**")
-        show_chart(alt.Chart(prog).mark_bar().encode(
-            x=alt.X("Department:N", title=None),
-            xOffset="Step:N", y=alt.Y("% complete:Q", scale=alt.Scale(domain=[0, 100])),
-            color=alt.Color("Step:N", scale=alt.Scale(
-                range=[TEAL, NAVY, "#E0A526"])),
-            tooltip=["Department", "Step", "% complete"]).properties(height=340))
+        with st.container(border=True, key="card_review_progress"):
+            st.markdown("**Review completion by department**")
+            st.altair_chart(style(alt.Chart(prog).mark_bar(**rounded).encode(
+                x=alt.X("Department:N", title=None), xOffset="Step:N",
+                y=alt.Y("% complete:Q", scale=alt.Scale(domain=[0, 100])),
+                color=alt.Color("Step:N", scale=alt.Scale(
+                    range=["#6D28D9", "#0EA5E9", "#10B981"])),
+                tooltip=["Department", "Step", "% complete"]), 340),
+                width="stretch")
 
 
-@st.dialog("Data table", width="large")
-def show(title, table):
-    st.subheader(title)
-    st.dataframe(table, hide_index=True, width="stretch")
+def html_table(df):
+    def cell(v):
+        if pd.isna(v):
+            return ""
+        text = f"{v:,.2f}".rstrip("0").rstrip(".") if isinstance(
+            v, (float, np.floating)) else str(v)
+        safe = html.escape(text, quote=True)
+        return f'<div class="c" title="{safe}">{safe}</div>'
+    shown = df.apply(lambda col: col.map(cell))
+    shown.columns = [html.escape(str(c)) for c in shown.columns]
+    return ('<div class="tablewrap">' + shown.to_html(
+        index=False, classes="pretty", border=0, escape=False) + "</div>")
+
+
+def to_num(col):
+    return pd.to_numeric(col.astype(str).str.replace("%", "").str.replace(
+        ",", ""), errors="coerce")
+
+
+def panel_chart(name, table):
+    """A graph that matches whichever table the person opened."""
+    try:
+        t = table.copy()
+        t.columns = [str(c).strip() for c in t.columns]
+        rounded = dict(cornerRadiusTopLeft=7, cornerRadiusTopRight=7)
+        if name == "Departments":
+            cols = ["Avg. KPI achievement", "Avg. goal completion",
+                    "Manager feedback completion"]
+            m = t.melt("Department", cols, "Measure", "Percent")
+            return alt.Chart(m).mark_bar(**rounded).encode(
+                x=alt.X("Department:N", title=None), xOffset="Measure:N",
+                y=alt.Y("Percent:Q", title="%"),
+                color=alt.Color("Measure:N", scale=alt.Scale(
+                    range=["#6D28D9", "#0EA5E9", "#10B981"])),
+                tooltip=["Department", "Measure", "Percent"])
+        if name == "Achievement bands":
+            return alt.Chart(t).mark_arc(innerRadius=70).encode(
+                theta="Employee count:Q",
+                color=alt.Color("Evidence band:N", scale=alt.Scale(range=PALETTE)),
+                tooltip=["Evidence band", "Employee count"])
+        if name == "All employees":
+            return alt.Chart(t).mark_bar(**rounded).encode(
+                x=alt.X("Weighted KPI Achievement (%):Q", bin=alt.Bin(maxbins=14),
+                        title="Weighted KPI achievement (%)"),
+                y=alt.Y("count()", title="Employees"),
+                color=alt.Color("Department:N", scale=alt.Scale(range=PALETTE)))
+        if name == "All KPI records":
+            g = t.groupby(["Department", "Validation Status"]).size(
+                ).reset_index(name="Records")
+            sts = ["Verified", "Needs review", "Missing"]
+            return alt.Chart(g).mark_bar(**rounded).encode(
+                x=alt.X("Department:N", title=None), y="Records:Q",
+                color=alt.Color("Validation Status:N", sort=sts,
+                                scale=alt.Scale(domain=sts, range=[
+                                    "#10B981", "#F59E0B", "#EF4444"])),
+                tooltip=["Department", "Validation Status", "Records"])
+        if name == "KRA and KPI library":
+            g = t.groupby("Department", as_index=False).size()
+            return alt.Chart(g).mark_bar(**rounded).encode(
+                x=alt.X("Department:N", title=None),
+                y=alt.Y("size:Q", title="KPIs defined"),
+                color=alt.Color("Department:N", legend=None,
+                                scale=alt.Scale(range=PALETTE)),
+                tooltip=["Department", "size"])
+        if name == "Evidence by department":
+            t["Evidence verified"] = to_num(t["Evidence verified"])
+            return alt.Chart(t).mark_bar(**rounded).encode(
+                x=alt.X("Department:N", title=None),
+                y=alt.Y("Evidence verified:Q", title="Evidence verified (%)"),
+                color=alt.Color("Department:N", legend=None,
+                                scale=alt.Scale(range=PALETTE)),
+                tooltip=["Department", "Evidence verified"])
+        if name in ("Strongest KPIs", "Weakest KPIs"):
+            t["Average achievement"] = to_num(t["Average achievement"])
+            return alt.Chart(t).mark_bar(cornerRadiusTopRight=7,
+                                         cornerRadiusBottomRight=7).encode(
+                y=alt.Y("KPI:N", sort="-x", title=None,
+                        axis=alt.Axis(labelLimit=200)),
+                x=alt.X("Average achievement:Q", title="% of target"),
+                color=alt.Color("Department:N", scale=alt.Scale(range=PALETTE)),
+                tooltip=["KPI", "Department", "Average achievement"])
+    except Exception:
+        return None
+    return None
+
+
+@st.dialog("Details", width="large")
+def show(title, table, chart=None):
+    st.markdown(f"### {title}")
+    tab_table, tab_graph = st.tabs(["📋 Table", "📊 Graph"])
+    with tab_table:
+        st.markdown(html_table(table), unsafe_allow_html=True)
+    with tab_graph:
+        if chart is None:
+            st.info("This section is mostly text, so there is no graph for it.")
+        else:
+            st.altair_chart(style(chart, 380), width="stretch")
 
 
 panels = {
@@ -571,7 +724,7 @@ panels = {
 st.markdown("#### Explore the data")
 for n, (col, name) in enumerate(zip(st.columns(5) + st.columns(5), panels)):
     if col.button(name, key=f"panel{n}"):
-        show(name, panels[name])
+        show(name, panels[name], panel_chart(name, panels[name]))
 
 KPI_COLS = ["KRA", "KPI", "Direction", "Weight (%)", "Unit", "Target",
             "Actual", "Achievement (%)", "Weighted Contribution",
@@ -686,8 +839,14 @@ with st.sidebar:
               f"{person['Weighted KPI Achievement (%)']}%")
     st.metric("Goal completion", f"{person['Goal Completion (%)']}%")
     if st.button("Show KPIs and evidence"):
-        show(f"{chosen} · {names[chosen]}",
-             kpi[kpi["Employee ID"] == chosen][KPI_COLS])
+        rec = kpi[kpi["Employee ID"] == chosen]
+        bars = alt.Chart(rec).mark_bar(cornerRadiusTopRight=7,
+                                       cornerRadiusBottomRight=7).encode(
+            y=alt.Y("KPI:N", title=None, axis=alt.Axis(labelLimit=220)),
+            x=alt.X("Achievement (%):Q", title="% of target"),
+            color=alt.Color("KRA:N", scale=alt.Scale(range=PALETTE)),
+            tooltip=["KPI", "Target", "Actual", "Achievement (%)"])
+        show(f"{chosen} · {names[chosen]}", rec[KPI_COLS], bars)
     draft = st.button("Draft feedback")
     ask_qs = st.button("Manager review questions")
     with st.expander("Add a new employee"):
